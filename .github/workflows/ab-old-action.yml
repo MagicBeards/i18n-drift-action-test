@@ -32,7 +32,7 @@ jobs:
 
       - id: old
         continue-on-error: true
-        uses: MagicBeards/i18n-drift@195b37439f0f
+        uses: MagicBeards/i18n-drift@195b37439f0fe0841e945be4aa6ec8ed055abca1
         with:
           path: drift
           fail-on: missing,orphan
