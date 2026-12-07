@@ -27,6 +27,7 @@ jobs:
         with:
           path: drift
           fail-on: missing,orphan
+          json-file: drift-report.json
 
       - name: The step must have failed
         run: |
@@ -34,6 +35,27 @@ jobs:
             echo "expected the action to fail on missing+orphan, got ${{ steps.check.outcome }}"
             exit 1
           }
+
+      # outcome == failure alone does not prove the action ran: a crash in the
+      # step would also be a failure. The report file is written only after the
+      # tool has produced JSON, so its contents are what distinguishes a drift
+      # failure from a broken action.
+      - name: It failed on the drift, not on a crash
+        run: |
+          test -f drift-report.json || {
+            echo "no report written - the action did not reach the tool"
+            exit 1
+          }
+          python - <<'PY'
+          import json
+
+          report = json.load(open("drift-report.json", encoding="utf-8"))
+          counts = report["counts"]
+          assert counts["missing"] == 1, counts
+          assert counts["orphan"] == 1, counts
+          assert report["source_pages"] == 2, report["source_pages"]
+          print("report matches the fixture:", counts)
+          PY
 
   # The same tree, but only `stale` is gated. The findings are still reported and
   # the step must pass, which is what proves fail-on actually decides.
