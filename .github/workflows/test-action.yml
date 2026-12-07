@@ -1,0 +1,69 @@
+name: exercise the action
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # A tree with one untranslated page and one orphaned translation. The action
+  # must run, report both, and fail the step because `fail-on` names them.
+  drift-is-detected:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build a tree with known drift
+        run: |
+          mkdir -p drift/docs/zh
+          printf '# A\n' > drift/docs/a.md
+          printf '# B\n' > drift/docs/b.md
+          printf '# A\n' > drift/docs/zh/a.md
+          printf '# Gone\n' > drift/docs/zh/gone.md
+
+      - id: check
+        continue-on-error: true
+        uses: MagicBeards/i18n-drift@main
+        with:
+          path: drift
+          fail-on: missing,orphan
+
+      - name: The step must have failed
+        run: |
+          test "${{ steps.check.outcome }}" = "failure" || {
+            echo "expected the action to fail on missing+orphan, got ${{ steps.check.outcome }}"
+            exit 1
+          }
+
+  # The same tree, but only `stale` is gated. The findings are still reported and
+  # the step must pass, which is what proves fail-on actually decides.
+  other-kinds-do-not-fail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the same tree
+        run: |
+          mkdir -p drift/docs/zh
+          printf '# A\n' > drift/docs/a.md
+          printf '# B\n' > drift/docs/b.md
+          printf '# A\n' > drift/docs/zh/a.md
+          printf '# Gone\n' > drift/docs/zh/gone.md
+      - uses: MagicBeards/i18n-drift@main
+        with:
+          path: drift
+          fail-on: stale
+
+  # A clean tree must pass with the default gate.
+  clean-tree-passes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a clean tree
+        run: |
+          mkdir -p clean/docs/zh
+          printf '# A\n' > clean/docs/a.md
+          printf '# A\n' > clean/docs/zh/a.md
+      - uses: MagicBeards/i18n-drift@main
+        with:
+          path: clean
+          fail-on: missing,orphan
