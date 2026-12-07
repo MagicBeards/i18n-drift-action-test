@@ -36,16 +36,8 @@ jobs:
             exit 1
           }
 
-      # outcome == failure alone does not prove the action ran: a crash in the
-      # step would also be a failure. The report file is written only after the
-      # tool has produced JSON, so its contents are what distinguishes a drift
-      # failure from a broken action.
-      - name: It failed on the drift, not on a crash
+      - name: And the report must describe the fixture
         run: |
-          test -f drift-report.json || {
-            echo "no report written - the action did not reach the tool"
-            exit 1
-          }
           python - <<'PY'
           import json
 
@@ -57,8 +49,30 @@ jobs:
           print("report matches the fixture:", counts)
           PY
 
-  # The same tree, but only `stale` is gated. The findings are still reported and
-  # the step must pass, which is what proves fail-on actually decides.
+  # The discriminator. `fail-on` is empty, so nothing may fail the step: the
+  # action has to run to completion and exit zero. A broken action fails here
+  # regardless of the gate, which is what separates "failed on drift" from
+  # "failed on a crash" - the report file cannot, because the action writes it
+  # before the gate runs.
+  no-gate-means-no-failure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the same tree
+        run: |
+          mkdir -p drift/docs/zh
+          printf '# A\n' > drift/docs/a.md
+          printf '# B\n' > drift/docs/b.md
+          printf '# A\n' > drift/docs/zh/a.md
+          printf '# Gone\n' > drift/docs/zh/gone.md
+      - uses: MagicBeards/i18n-drift@main
+        with:
+          path: drift
+          fail-on: ""
+
+  # Only `stale` is gated, and there is none. The findings are still reported and
+  # the step must pass, which is what proves fail-on decides rather than the
+  # tool's own exit code.
   other-kinds-do-not-fail:
     runs-on: ubuntu-latest
     steps:

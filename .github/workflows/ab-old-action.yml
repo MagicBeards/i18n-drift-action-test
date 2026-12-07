@@ -1,15 +1,15 @@
-name: the strengthened check catches the broken action
+name: the no-gate job catches the broken action
 
 # A record that the assertions in test-action.yml are not vacuous.
 #
 # `195b3743` is the action as first committed: it had a heredoc and a here-string
-# on the same command, so python received the JSON report as its script and every
-# use failed. Asserting only that the step's outcome was `failure` would have
-# passed against it, because a crash is also a failure.
+# on the same command, so python received the JSON report as its script and the
+# gate always crashed. Every use failed.
 #
-# This job pins the difference: against the broken version the step fails AND no
-# report is written. If a future change makes the broken action start producing a
-# report, this job fails and the distinction has been lost.
+# The obvious discriminator - "was a report written" - does not work, because that
+# version writes the report with printf before the gate crashes. What does work is
+# an empty `fail-on`: a correct action then exits zero even with drift present,
+# and a broken one still fails. This job pins that against the old version.
 
 on:
   push:
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  broken-action-writes-no-report:
+  broken-action-fails-even-with-no-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,20 +35,12 @@ jobs:
         uses: MagicBeards/i18n-drift@195b37439f0fe0841e945be4aa6ec8ed055abca1
         with:
           path: drift
-          fail-on: missing,orphan
-          json-file: old-report.json
+          fail-on: ""
 
-      - name: It failed, as it always did
+      - name: It failed even though nothing was gated
         run: |
           test "${{ steps.old.outcome }}" = "failure" || {
-            echo "the broken action was expected to fail"
+            echo "the broken action was expected to fail regardless of the gate"
             exit 1
           }
-
-      - name: And it wrote no report, which is what tells the two failures apart
-        run: |
-          if [ -f old-report.json ]; then
-            echo "the broken action produced a report - the distinction is gone"
-            exit 1
-          fi
-          echo "confirmed: failure with no report, which the good action never produces"
+          echo "confirmed: a crash, not a drift decision, because fail-on was empty"
