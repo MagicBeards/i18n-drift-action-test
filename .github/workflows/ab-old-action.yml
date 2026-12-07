@@ -1,0 +1,54 @@
+name: the strengthened check catches the broken action
+
+# A record that the assertions in test-action.yml are not vacuous.
+#
+# `195b3743` is the action as first committed: it had a heredoc and a here-string
+# on the same command, so python received the JSON report as its script and every
+# use failed. Asserting only that the step's outcome was `failure` would have
+# passed against it, because a crash is also a failure.
+#
+# This job pins the difference: against the broken version the step fails AND no
+# report is written. If a future change makes the broken action start producing a
+# report, this job fails and the distinction has been lost.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  broken-action-writes-no-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build a tree with known drift
+        run: |
+          mkdir -p drift/docs/zh
+          printf '# A\n' > drift/docs/a.md
+          printf '# B\n' > drift/docs/b.md
+          printf '# A\n' > drift/docs/zh/a.md
+          printf '# Gone\n' > drift/docs/zh/gone.md
+
+      - id: old
+        continue-on-error: true
+        uses: MagicBeards/i18n-drift@195b37439f0f
+        with:
+          path: drift
+          fail-on: missing,orphan
+          json-file: old-report.json
+
+      - name: It failed, as it always did
+        run: |
+          test "${{ steps.old.outcome }}" = "failure" || {
+            echo "the broken action was expected to fail"
+            exit 1
+          }
+
+      - name: And it wrote no report, which is what tells the two failures apart
+        run: |
+          if [ -f old-report.json ]; then
+            echo "the broken action produced a report - the distinction is gone"
+            exit 1
+          fi
+          echo "confirmed: failure with no report, which the good action never produces"
